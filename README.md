@@ -78,6 +78,7 @@ Untuk urusan *real-time* seperti chatting, WebSocket adalah solusi mutlak. Keung
 
 ### 👤 Profil Penulis
 **Nama:** Richie Pranata  
+**NIM:** 312410451
 **Tanggal:** 30 April 2026  
 **Mata Kuliah:** Pemrograman Web  
-**Kampus:** [Nama Kampus Anda]
+**Kampus:** [Universitas Pelita Bangsa]
