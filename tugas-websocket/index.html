@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tugas WebSocket Chat</title>
+    <style>
+        /* Gaya sederhana ala mahasiswa pemula */
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #e6f2ff;
+        }
+        
+        .container {
+            width: 450px;
+            margin: 40px auto;
+            border: 2px solid #333;
+            background-color: white;
+        }
+        
+        .header {
+            background-color: #0055cc;
+            color: white;
+            padding: 15px;
+            text-align: center;
+        }
+        
+        .header h2 {
+            margin: 0;
+            margin-bottom: 5px;
+        }
+        
+        .status {
+            font-size: 14px;
+            color: #ffff99;
+        }
+
+        #chatMessages {
+            height: 350px;
+            overflow-y: scroll;
+            border-top: 2px solid #333;
+            border-bottom: 2px solid #333;
+            padding: 15px;
+            background-color: #fafafa;
+        }
+        
+        .pesan-sistem {
+            color: gray;
+            font-style: italic;
+            text-align: center;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        
+        .pesan-chat {
+            margin-bottom: 10px;
+            padding-bottom: 5px;
+            border-bottom: 1px dashed #ccc;
+            font-size: 14px;
+        }
+        
+        .pesan-sendiri {
+            color: #0055cc;
+            font-weight: bold;
+        }
+        
+        .pesan-orang-lain {
+            color: #008000;
+            font-weight: bold;
+        }
+
+        .waktu {
+            font-size: 11px;
+            color: #888;
+            font-weight: normal;
+        }
+        
+        #latencyInfo {
+            font-size: 12px;
+            color: #555;
+            padding: 5px;
+            text-align: center;
+            background-color: #eee;
+        }
+        
+        .form-input {
+            padding: 15px;
+            background-color: #e0e0e0;
+        }
+        
+        .grup-input {
+            margin-bottom: 10px;
+        }
+        
+        .grup-input label {
+            display: inline-block;
+            width: 70px;
+            font-size: 14px;
+        }
+        
+        input[type="text"] {
+            width: 250px;
+            padding: 5px;
+            border: 1px solid #999;
+        }
+        
+        button {
+            padding: 6px 15px;
+            background-color: #0055cc;
+            color: white;
+            border: 1px solid #003380;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:disabled {
+            background-color: #999;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="header">
+            <h2>Aplikasi Chatting</h2>
+            <div class="status" id="statusText">Status: Menghubungkan...</div>
+        </div>
+        
+        <div id="chatMessages">
+            <!-- Pesan akan muncul di sini -->
+        </div>
+        
+        <div id="latencyInfo">Latensi: Menghitung...</div>
+        
+        <div class="form-input">
+            <div class="grup-input">
+                <label>Nama:</label>
+                <input type="text" id="username" placeholder="Ketik nama Anda...">
+            </div>
+            <div class="grup-input">
+                <label>Pesan:</label>
+                <input type="text" id="messageInput" placeholder="Ketik pesan..." disabled>
+                <button id="sendBtn" disabled>Kirim</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Logika JavaScript tetap sama agar WebSocket berfungsi
+        const chatMessages = document.getElementById('chatMessages');
+        const messageInput = document.getElementById('messageInput');
+        const usernameInput = document.getElementById('username');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusText = document.getElementById('statusText');
+        const latencyInfo = document.getElementById('latencyInfo');
+        
+        let ws;
+        let pingInterval;
+        let pingStart;
+        
+        function connect() {
+            ws = new WebSocket(`ws://${window.location.host}`);
+            
+            ws.onopen = () => {
+                statusText.textContent = 'Status: Terhubung';
+                statusText.style.color = '#ffff99';
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                startPing();
+            };
+            
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                
+                if (data.type === 'pong') {
+                    const latency = Date.now() - pingStart;
+                    latencyInfo.textContent = `Latensi: ${latency} ms`;
+                    return;
+                }
+                
+                displayMessage(data);
+            };
+            
+            ws.onclose = () => {
+                statusText.textContent = 'Status: Terputus!';
+                statusText.style.color = 'red';
+                messageInput.disabled = true;
+                sendBtn.disabled = true;
+                clearInterval(pingInterval);
+                setTimeout(connect, 3000);
+            };
+        }
+        
+        function startPing() {
+            pingInterval = setInterval(() => {
+                if (ws.readyState === WebSocket.OPEN) {
+                    pingStart = Date.now();
+                    ws.send(JSON.stringify({ type: 'ping' }));
+                }
+            }, 5000);
+        }
+        
+        function displayMessage(data) {
+            const messageDiv = document.createElement('div');
+            
+            if (data.type === 'system') {
+                messageDiv.className = 'pesan-sistem';
+                messageDiv.textContent = '--- ' + data.message + ' ---';
+            } else {
+                const isOwnMessage = data.username === usernameInput.value;
+                messageDiv.className = 'pesan-chat';
+                
+                const time = new Date(data.timestamp).toLocaleTimeString('id-ID', {
+                    hour: '2-digit', minute: '2-digit'
+                });
+                
+                const classNama = isOwnMessage ? 'pesan-sendiri' : 'pesan-orang-lain';
+                
+                // Format pesan ala forum lawas
+                messageDiv.innerHTML = `
+                    <span class="${classNama}">${escapeHtml(data.username)}</span> 
+                    <span class="waktu">(${time})</span> : 
+                    <span>${escapeHtml(data.message)}</span>
+                `;
+            }
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function sendMessage() {
+            const message = messageInput.value.trim();
+            const username = usernameInput.value.trim() || 'Anonim';
+            
+            if (message && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    username: username,
+                    message: message
+                }));
+                messageInput.value = '';
+            }
+        }
+        
+        sendBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
+        });
+        
+        connect();
+    </script>
+</body>
+</html>
